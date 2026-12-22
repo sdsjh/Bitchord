@@ -41,8 +41,15 @@ jobs:
         run: |
           xcodebuild -version
 
-      - name: Build iOS app
+   
+      - name: List available schemes
         run: |
+          xcodebuild -list -workspace "$WORKSPACE"
+
+      - name: Build iOS app with diagnostic log
+        shell: bash
+        run: |
+          set -o pipefail
           xcodebuild \
             -workspace "$WORKSPACE" \
             -scheme BitChord \
@@ -53,7 +60,15 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             COMPILER_INDEX_STORE_ENABLE=NO \
-            build
+            build 2>&1 | tee "$RUNNER_TEMP/BitChord-build.log"
+
+      - name: Upload diagnostic log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: BitChord-build-log
+          path: ${{ runner.temp }}/BitChord-build.log
+          if-no-files-found: ignore
 
       - name: Package unsigned IPA
         shell: bash
