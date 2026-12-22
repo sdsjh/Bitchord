@@ -1,0 +1,78 @@
+name: Build BitChord IPA
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 120
+
+    steps:
+      - name: Download repository files
+        uses: actions/checkout@v4
+
+      - name: Extract source ZIP if present
+        shell: bash
+        run: |
+          ZIP=$(find . -maxdepth 2 -name 'BitChord-1.7.0-OLED-Black-Pure-White-FullscreenPlayer.zip' -print -quit)
+
+          if [ -n "$ZIP" ]; then
+            mkdir -p source
+            unzip -q "$ZIP" -d source
+          fi
+
+      - name: Locate Xcode workspace
+        shell: bash
+        run: |
+          WORKSPACE=$(find . -type d -name 'BitChord.xcworkspace' -print -quit)
+
+          if [ -z "$WORKSPACE" ]; then
+            echo "BitChord.xcworkspace was not found."
+            exit 1
+          fi
+
+          echo "WORKSPACE=$WORKSPACE" >> "$GITHUB_ENV"
+
+      - name: Select Xcode
+        run: |
+          xcodebuild -version
+
+      - name: Build iOS app
+        run: |
+          xcodebuild \
+            -workspace "$WORKSPACE" \
+            -scheme BitChord \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/BitChordBuild" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            build
+
+      - name: Package unsigned IPA
+        shell: bash
+        run: |
+          APP="$RUNNER_TEMP/BitChordBuild/Build/Products/Release-iphoneos/BitChord.app"
+
+          if [ ! -d "$APP" ]; then
+            echo "BitChord.app was not found after the build."
+            exit 1
+          fi
+
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry BitChord-unsigned.ipa Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: BitChord-unsigned-IPA
+          path: BitChord-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7
